@@ -427,3 +427,45 @@ def test_jump_ball_opponent_wins_and_new_possession_starts():
     assert second.outcome == PossessionOutcome.MADE_FIELD_GOAL
 
     assert not result.diagnostics
+
+
+def test_away_from_play_foul_after_made_basket_is_administrative():
+    events = [
+        make_event(1, EventType.PERIOD_START),
+        make_event(2, EventType.SHOT_MADE, HOME, points=2),
+        make_event(
+            3,
+            EventType.FOUL,
+            AWAY,
+            subtype="Away From Play",
+            description="Booker AWAY.FROM.PLAY.FOUL",
+        ),
+        make_event(
+            4,
+            EventType.FREE_THROW,
+            HOME,
+            subtype="Free Throw 1 of 1",
+            points=1,
+        ),
+        make_event(5, EventType.SHOT_MADE, AWAY, points=3),
+    ]
+
+    result = parse(events)
+
+    assert len(result.possessions) == 2
+
+    first, second = result.possessions
+
+    assert first.offense_team_id == HOME
+    assert first.points_scored == 2
+    assert first.outcome == PossessionOutcome.MADE_FIELD_GOAL
+
+    assert second.offense_team_id == AWAY
+    assert second.start_event_sequence == 2
+    assert second.end_event_sequence == 5
+    assert second.points_scored == 3
+    assert second.outcome == PossessionOutcome.MADE_FIELD_GOAL
+
+    assert result.administrative_points_by_team == {HOME: 1}
+    assert result.administrative_free_throw_sequences == (4,)
+    assert not result.diagnostics

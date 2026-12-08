@@ -68,6 +68,17 @@ def _is_technical_foul(event: PlayByPlayEvent) -> bool:
     return subtype == "technical" or "t.foul" in description
 
 
+def _is_away_from_play_foul(event: PlayByPlayEvent) -> bool:
+    subtype = _normalize(event.source_sub_type)
+    description = _normalize(event.description)
+
+    return (
+        "away from play" in subtype
+        or "away from play" in description
+        or "away.from.play" in description
+    )
+
+
 def _is_shooting_foul(event: PlayByPlayEvent) -> bool:
     subtype = _normalize(event.source_sub_type)
     description = _normalize(event.description)
@@ -538,15 +549,17 @@ def reconstruct_possessions(
 
         start_active(event, offense_team_id)
 
-    skip_technical_rebound = False
+    skip_administrative_rebound = False
+    pending_away_from_play_ft = False
+    pending_away_from_play_ft_team_id: str | None = None
     last_event: PlayByPlayEvent | None = None
 
     for event in ordered_events:
         last_event = event
 
-        if skip_technical_rebound:
+        if skip_administrative_rebound:
             if event.event_type == EventType.REBOUND:
-                skip_technical_rebound = False
+                skip_administrative_rebound = False
                 continue
 
             if event.event_type not in {
@@ -555,7 +568,7 @@ def reconstruct_possessions(
                 EventType.VIOLATION,
                 EventType.INSTANT_REPLAY,
             }:
-                skip_technical_rebound = False
+                skip_administrative_rebound = False
 
         if event.event_type == EventType.PERIOD_START:
             if active is not None:
@@ -588,6 +601,13 @@ def reconstruct_possessions(
                 )
             continue
         if event.event_type == EventType.FOUL:
+            if _is_away_from_play_foul(event):
+                pending_away_from_play_ft = True
+                pending_away_from_play_ft_team_id = (
+                    other_team(event.team_id) if event.team_id is not None else None
+                )
+                continue
+
             activate_for_foul(event)
             continue
 
@@ -644,6 +664,37 @@ def reconstruct_possessions(
             continue
 
         if event.event_type == EventType.FREE_THROW:
+            if pending_away_from_play_ft and not _is_technical_free_throw(event):
+                expected_team = pending_away_from_play_ft_team_id
+
+                pending_away_from_play_ft = False
+                pending_away_from_play_ft_team_id = None
+
+                if event.team_id is None:
+                    add_diagnostic(
+                        event,
+                        "away_from_play_ft_missing_team",
+                        "Away-from-play free throw has no team ID.",
+                    )
+                    administrative_ft_sequences.append(event.event_sequence)
+                    skip_administrative_rebound = True
+                    continue
+
+                if expected_team is not None and event.team_id != expected_team:
+                    add_diagnostic(
+                        event,
+                        "away_from_play_ft_team_mismatch",
+                        (
+                            f"Expected away-from-play free throw team "
+                            f"{expected_team}, observed {event.team_id}."
+                        ),
+                    )
+                else:
+                    administrative_ft_sequences.append(event.event_sequence)
+                    administrative_points[event.team_id] += event.points_scored
+                    skip_administrative_rebound = True
+                    continue
+
             if _is_technical_free_throw(event):
                 administrative_ft_sequences.append(event.event_sequence)
 
@@ -656,7 +707,7 @@ def reconstruct_possessions(
                 else:
                     administrative_points[event.team_id] += event.points_scored
 
-                skip_technical_rebound = True
+                skip_administrative_rebound = True
                 continue
 
             if (

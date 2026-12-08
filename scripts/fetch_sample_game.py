@@ -27,6 +27,13 @@ def parse_args() -> argparse.Namespace:
     )
 
     parser.add_argument(
+        "--game-id",
+        type=str,
+        default=None,
+        help="Extract a specific NBA game ID.",
+    )
+
+    parser.add_argument(
         "--require-overtime",
         action="store_true",
         help="Select only games containing at least one overtime period.",
@@ -51,6 +58,7 @@ def select_sample_game(
     connection,
     season: int,
     require_overtime: bool = False,
+    game_id: str | None = None,
 ):
     """Select a valid regular-season game with complete rotation records."""
 
@@ -67,6 +75,13 @@ def select_sample_game(
           )
         """
 
+    game_filter = ""
+    query_params: list[object] = [season]
+
+    if game_id is not None:
+        game_filter = "AND g.game_id = ?"
+        query_params.append(game_id)
+
     query = f"""
         SELECT
             g.season,
@@ -80,6 +95,7 @@ def select_sample_game(
         FROM nba.games AS g
 
         WHERE g.season = ?
+          {game_filter}
           AND g.game_type = 'regular_season'
           AND g.home_team_id IS NOT NULL
           AND g.away_team_id IS NOT NULL
@@ -107,7 +123,7 @@ def select_sample_game(
         LIMIT 1
     """
 
-    result = connection.execute(query, [season]).df()
+    result = connection.execute(query, query_params).df()
 
     if result.empty:
         game_type = "overtime" if require_overtime else "valid"
@@ -179,6 +195,7 @@ def main() -> None:
 
     print(f"\nConnecting to: {catalog_url}")
     print(f"Season: {season}")
+    print(f"Requested game ID: {args.game_id or 'Automatic selection'}")
     print(
         "Selection: regular-season game with overtime"
         if require_overtime
@@ -194,6 +211,7 @@ def main() -> None:
             connection=connection,
             season=season,
             require_overtime=require_overtime,
+            game_id=args.game_id,
         )
 
         game_id = str(game["game_id"])
