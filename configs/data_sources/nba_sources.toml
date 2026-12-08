@@ -1,0 +1,44 @@
+
+[coverage]
+# Season-end years:
+# 2008 = 2007-08
+# 2027 = 2026-27
+first_season_end_year = 2008
+last_season_end_year = 2027
+
+[primary]
+id = "billmill_nba_catalog"
+name = "NBA Data Catalog"
+repository_url = "https://github.com/llimllib/nba_data"
+metadata_url = "https://basketball-data.billmill.org/nba/metadata.json"
+duckdb_catalog_url = "https://basketball-data.billmill.org/nba/nba.duckdb"
+license_status = "requires_review"
+usage_scope = "local_development"
+
+[primary.datasets]
+core = [
+    "game_events",
+    "game_rotations",
+    "games",
+    "player_game_logs",
+    "schedule",
+]
+
+supporting = [
+    "player_game_status",
+    "injury_report",
+    "rosters_daily",
+    "betting_lines",
+    "player_season_stats",
+    "team_game_logs",
+]
+
+[secondary]
+id = "ramirobentes_nba_data"
+repository_url = "https://github.com/ramirobentes/nba_data"
+purpose = "potential_cross_validation"
+license_status = "requires_review"
+
+[processing]
+possession_parser = "internal"
+external_validation_tool = "pbpstats"
